@@ -14,5 +14,5 @@ description = "Runs the ML-DSA-65 verify primitive of aws-lc-rs over tests/vecto
 # default-features = false: no ring-io / ring-sig-verify (the ring-compatible
 # API), only the AWS-LC backend that the ML-DSA verifier needs.
 aws-lc-rs = { version = "=1.18.1", default-features = false, features = ["aws-lc-sys"] }
-serde_json = { version = "=1.0.151", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 data-encoding = { version = "=2.11.1", default-features = false, features = ["std"] }

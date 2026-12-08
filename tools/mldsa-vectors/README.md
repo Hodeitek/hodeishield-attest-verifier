@@ -94,7 +94,7 @@ Only stable (>= 1.0) crates are direct dependencies, pinned exactly in
   `aws_lc_rs::signature::ML_DSA_65` with `UnparsedPublicKey`, in the stable
   module since 1.18.0. Its C backend `aws-lc-sys` is pre-1.0; the evaluation
   document records this.
-- `serde_json` 1.0.151, `default-features = false`, feature `std`.
+- `serde_json` 1.0.157, `default-features = false`, feature `std`.
 - `data-encoding` 2.11.1, `default-features = false`, feature `std` (strict
   base64url without padding; trailing bits are checked).
 
