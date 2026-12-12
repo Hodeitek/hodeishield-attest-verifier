@@ -73,15 +73,17 @@
     spec.cases.forEach(function (c) {
       try {
         var gen = "gen/" + c.id + ".json", files = {};
-        var args = HVD.args(c, spec, { v1: "v1", fx: "fx", gen: gen });
+        var args = HVD.args(c, spec, { v1: "v1", v2: "v2", fx: "fx", gen: gen });
         HVT.filesOf(args).forEach(function (p) {
           if (p.indexOf("v1/") === 0) files[p] = b64bytes(HVT_FILES[p.slice(3)], w);
+          else if (p.indexOf("v2/") === 0) files[p] = b64bytes(HVT_V2.files[p.slice(3)], w);
           else if (p === gen) files[p] = new w.Uint8Array(enc.encode(HVD.generate(dec.decode(b64bytes(HVT_FILES["status-lists/empty.json"])), c.generated)));
           else files[p] = b64bytes(HVT_FILES[p], w);
         });
         var res = w.HV.verify(HVT.buildInput(args, files), w.HV.engine);
-        if (res.exit_code !== c.expect.exit || res.reason !== c.expect.reason) {
-          bad.push(c.id + ": exit " + res.exit_code + " " + res.reason + ", the script gives " + c.expect.exit + " " + c.expect.reason);
+        var wantReason = HVT.KNOWN_REASON_DIFFERENCES[c.id] || c.expect.reason;
+        if (res.exit_code !== c.expect.exit || res.reason !== wantReason) {
+          bad.push(c.id + ": exit " + res.exit_code + " " + res.reason + ", the script gives " + c.expect.exit + " " + c.expect.reason + (wantReason !== c.expect.reason ? " and the page is documented to say " + wantReason : ""));
         }
       } catch (e) { bad.push(c.id + ": " + (e && e.message || e)); }
     });

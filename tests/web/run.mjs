@@ -59,7 +59,7 @@ function dataScript() {
   const v2 = { cases: JSON.parse(fs.readFileSync(path.join(vdir2, "vectors.json"), "utf8")).cases, files: filesOfDir(vdir2) };
   // fixtures of the differential test (signed with the TEST-ONLY keys of v1), as "fx/<name>"
   const fxdir = path.join(here, "differential/fixtures");
-  for (const n of fs.readdirSync(fxdir)) if (n.endsWith(".json")) files["fx/" + n] = fs.readFileSync(path.join(fxdir, n)).toString("base64");
+  for (const n of fs.readdirSync(fxdir)) if (n.endsWith(".json") || n.endsWith(".jws")) files["fx/" + n] = fs.readFileSync(path.join(fxdir, n)).toString("base64");
   const diff = JSON.parse(fs.readFileSync(path.join(here, "differential/cases.json"), "utf8"));
   return "globalThis.HVT_CASES=" + JSON.stringify(manifest.cases) + ";globalThis.HVT_FILES=" + JSON.stringify(files) + ";globalThis.HVT_DIFF=" + JSON.stringify(diff) + ";globalThis.HVT_V2=" + JSON.stringify(v2) + ";";
 }

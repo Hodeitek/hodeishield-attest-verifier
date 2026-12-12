@@ -546,6 +546,28 @@
         "code": "canonicalise_failed",
         "match": "could not canonicalise"
       }
+    },
+    {
+      "id": "v2-v1-signed-relabelled-as-v2",
+      "description": "A genuine v1 document relabelled v2 with the three counts added: the version is signed, in the domain separator and in the version member, so the signature fails.",
+      "args": [
+        "--attestation",
+        "attestations/relabelled-v1-as-v2.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "signature_invalid",
+        "match": "SIGNATURE DOES NOT VERIFY"
+      },
+      "signature_only": true
     }
   ]
 }

@@ -130,7 +130,7 @@ and the setting is what counts.
 - A reader can prove that the files served are the files in the release, and
   that the release was built by this repository's release workflow at that tag.
 - It does **not** prove the page is correct. As with the script, read it. The
-  page must pass all 161 cases of `tests/vectors/v1` and `v2` in headless Chrome and
+  page must pass all 162 cases of `tests/vectors/v1` and `v2` in headless Chrome and
   Firefox before a release containing it is drafted (see [Tests](#tests)).
 - It does not protect a reader whose browser or network is already hostile:
   a page you load over the web can be replaced on the way. That is why the
@@ -205,8 +205,10 @@ another message) and gives no verdict if it answers any of them wrongly.
   asked for. The case `anchor-statement-older-than-verifier` of the vectors expects
   `anchor_statement_older`, the reason the script finds by reading the tag out of a
   verified certificate; the page gives `anchor_unverified` for it. Exit code and
-  verdict agree. This is the one reason-code difference of the 161 cases, and
-  `tests/web/args.js` names it.
+  verdict agree. This is the one reason-code difference of the 162 cases, and
+  `tests/web/args.js` names it. The differential test has one more: a control count
+  written as `NaN` is `canonicalise_failed` in the script and `attestation_unparseable`
+  in the page, both exit 2 (case `v2-nan-count`; the exit code still has to match).
 - `--posture` (deprecated), `--json`, `--raw`, `--help` and `--version` are about a
   terminal and are not offered. `--now` is not offered in the page (the library
   takes it, and the tests use it).
@@ -328,7 +330,7 @@ manifest inside the archive is independent of that.
 
 ## Tests
 
-- `bash tests/web-vectors.sh [--wasm DIR] [--browsers chrome,firefox] [--keep]`: all 161 cases of `tests/vectors/v1` and `v2`, with
+- `bash tests/web-vectors.sh [--wasm DIR] [--browsers chrome,firefox] [--keep]`: all 162 cases of `tests/vectors/v1` and `v2`, with
   the fixed time of each case (`--now`), in headless Chrome and Firefox, from
   `http://127.0.0.1` and from disk, on the page as the bundle ships it. Each case
   must give the verdict, exit code and reason code of the case (with the one
@@ -341,7 +343,7 @@ manifest inside the archive is independent of that.
   real `index.html` confirms that it starts under its policy.
 - `bash tests/web-differential.sh [--wasm DIR]`: the page's logic and the real script
   on the same arguments, which must agree on exit code, verdict and reason code, for
-  inputs the 161 vectors do not cover (`tests/web/differential/cases.json`; the
+  inputs the 162 vectors do not cover (`tests/web/differential/cases.json`; the
   fixtures are signed with the test-only keys of the vectors). It needs what the
   script needs, so CI runs it in the Debian container. It fails if the case list is
   shorter than the committed minimum, if the script's own process exit status differs

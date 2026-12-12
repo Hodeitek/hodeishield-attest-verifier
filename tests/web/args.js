@@ -61,7 +61,11 @@
     // The script reads the release tag out of a certificate it has verified with
     // cosign. The page cannot verify a Sigstore bundle, so it says the statement
     // could not be verified (the code of the other two anchor cases).
-    "anchor-statement-older-than-verifier": "anchor_unverified"
+    "anchor-statement-older-than-verifier": "anchor_unverified",
+    // The script's canonicaliser refuses a count it cannot read as an integer
+    // (canonicalise_failed); the page's JSON reader refuses the NaN token before it gets
+    // there (attestation_unparseable). Both are exit 2. Differential case v2-nan-count.
+    "v2-nan-count": "attestation_unparseable"
   };
 
   // returns "" when the result is what the case expects, else why not
