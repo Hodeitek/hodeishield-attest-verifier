@@ -7,7 +7,7 @@ Copyright 2026 Hodeitek S.L.
 
 A small Rust program that runs the ML-DSA-65 verify primitive of
 [`aws-lc-rs`](https://crates.io/crates/aws-lc-rs) over the published test
-vectors in `tests/vectors/v1` and checks that it reaches the same **signature
+vectors in `tests/vectors/v1` and `tests/vectors/v2` and checks that it reaches the same **signature
 verdict** as the reference script `scripts/attest/verify-attestation.sh`. It
 meets the last open criterion of
 [issue #30](https://github.com/Hodeitek/hodeishield-attest-verifier/issues/30):
@@ -38,11 +38,13 @@ Needs a Rust toolchain, a C compiler (AWS-LC is built from source by
 ```sh
 cargo build --locked --release --manifest-path tools/mldsa-vectors/Cargo.toml
 tools/mldsa-vectors/target/release/mldsa-vectors tests/vectors/v1 scripts/attest/verify-attestation.sh
+tools/mldsa-vectors/target/release/mldsa-vectors tests/vectors/v2 scripts/attest/verify-attestation.sh
 ```
 
 It prints one line per case (`ok`, `SKIP` with the reason, `FAIL`) and a count.
-The exit code is 0 only if no case disagrees and at least `MIN_CHECKED` (a
-constant in `src/main.rs`) cases were checked. A run that checks fewer fails, so
+The exit code is 0 only if no case disagrees and at least the floor of that
+vector set (`MIN_CHECKED` in `src/main.rs`: 47 for `v1`, 9 for `v2`) cases were
+checked; a set with no floor is refused. A run that checks fewer fails, so
 cases that silently turn into skips cannot hide a regression. Raise the floor
 when vectors are added; never lower it.
 

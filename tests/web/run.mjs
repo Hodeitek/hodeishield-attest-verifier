@@ -23,6 +23,7 @@ import zlib from "node:zlib";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../..");
 const vdir = path.join(root, "tests/vectors/v1");
+const vdir2 = path.join(root, "tests/vectors/v2");
 
 function arg(name, def) {
   const i = process.argv.indexOf("--" + name);
@@ -39,22 +40,28 @@ if (!["chrome", "firefox"].includes(browser) || !["http", "file"].includes(mode)
 
 // the vectors, as a script the runner loads (so it needs no fetch, which a page
 // opened from disk may not do)
-function dataScript() {
-  const manifest = JSON.parse(fs.readFileSync(path.join(vdir, "vectors.json"), "utf8"));
+function filesOfDir(top) {
   const files = {};
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else files[path.relative(vdir, p).split(path.sep).join("/")] = fs.readFileSync(p).toString("base64");
+      else files[path.relative(top, p).split(path.sep).join("/")] = fs.readFileSync(p).toString("base64");
     }
   };
-  walk(vdir);
+  walk(top);
+  return files;
+}
+function dataScript() {
+  const manifest = JSON.parse(fs.readFileSync(path.join(vdir, "vectors.json"), "utf8"));
+  const files = filesOfDir(vdir);
+  // the version 2 set, with its own files (its paths overlap those of v1)
+  const v2 = { cases: JSON.parse(fs.readFileSync(path.join(vdir2, "vectors.json"), "utf8")).cases, files: filesOfDir(vdir2) };
   // fixtures of the differential test (signed with the TEST-ONLY keys of v1), as "fx/<name>"
   const fxdir = path.join(here, "differential/fixtures");
   for (const n of fs.readdirSync(fxdir)) if (n.endsWith(".json")) files["fx/" + n] = fs.readFileSync(path.join(fxdir, n)).toString("base64");
   const diff = JSON.parse(fs.readFileSync(path.join(here, "differential/cases.json"), "utf8"));
-  return "globalThis.HVT_CASES=" + JSON.stringify(manifest.cases) + ";globalThis.HVT_FILES=" + JSON.stringify(files) + ";globalThis.HVT_DIFF=" + JSON.stringify(diff) + ";";
+  return "globalThis.HVT_CASES=" + JSON.stringify(manifest.cases) + ";globalThis.HVT_FILES=" + JSON.stringify(files) + ";globalThis.HVT_DIFF=" + JSON.stringify(diff) + ";globalThis.HVT_V2=" + JSON.stringify(v2) + ";";
 }
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",

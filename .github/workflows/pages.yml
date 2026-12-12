@@ -38,7 +38,7 @@ name: Pages
 #     (verify-page-<tag>.tar.gz.sigstore.json), checked in release.yml's
 #     "Verify the bundles as a reader would" step;
 #   - its SHA-256 printed in the release notes;
-#   - all 136 cases of tests/vectors/v1 pass in a headless browser, against the
+#   - all 161 cases of tests/vectors/v1 and v2 pass in a headless browser, against the
 #     bundle as it will be shipped, in a job the draft release depends on.
 # A tag whose release lacks the bundle fails closed at step 2 (the bundle is not
 # in SHA256SUMS).

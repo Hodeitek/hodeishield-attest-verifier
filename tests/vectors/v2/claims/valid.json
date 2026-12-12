@@ -1,0 +1,32 @@
+{
+  "docVersion": "attest.attestation.v2",
+  "iss": "https://issuer.test",
+  "kid": "U4ak4BB34tmbAwevvbToHw",
+  "jti": "6545edf6-0ff3-4b4a-8128-89a3a59bd90f",
+  "nonce": null,
+  "overallBand": "basic",
+  "posture": {
+    "version": "attest.posture.v2",
+    "slug": "fixture-org",
+    "orgName": "Fixture Org (test only)",
+    "visibility": "public",
+    "generatedAt": "2026-01-01T00:00:00.000Z",
+    "expiresAt": "2026-01-01T00:15:00.000Z",
+    "lastCheckedAt": "2026-01-01T00:00:00.000Z",
+    "frameworks": [
+      {
+        "code": "iso27001",
+        "label": "ISO27001",
+        "band": "substantial"
+      },
+      {
+        "code": "nis2",
+        "label": "NIS2",
+        "band": "basic"
+      }
+    ],
+    "controlsPublished": 12,
+    "controlsMeasured": 9,
+    "controlsDeclared": 3
+  }
+}

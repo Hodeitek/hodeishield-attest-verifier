@@ -48,8 +48,8 @@ document names its own issuer, and only you can say which one you trust.
 [`web/`](web/) is a page that does the same check in the browser, for people who
 do not use a terminal: add the attestation and the issuer's key file, press a
 button, read the result. The files never leave the browser, and it works offline.
-It is served at <https://verify.hodeishield.com> and tested (all 136 cases of
-`tests/vectors/v1` in headless Chrome and Firefox; Safari is not tested), and the
+It is served at <https://verify.hodeishield.com> and tested (all 161 cases of
+`tests/vectors/v1` and `v2` in headless Chrome and Firefox; Safari is not tested), and the
 script above remains the reference verifier. It is released as `verify-page-<tag>.tar.gz`;
 what it does, what it does not do and how to check the files it serves are in
 [docs/security/browser-verifier.md](docs/security/browser-verifier.md).
@@ -531,7 +531,16 @@ The verifier checks two document formats, and no other version of either:
 
 | Verifier version | Attestation | Status list |
 |---|---|---|
-| every release so far (v1.0.0 to v1.6.2) | `attest.attestation.v1` | `attest.statuslist.v1` |
+| v1.0.0 to v1.6.2 | `attest.attestation.v1` | `attest.statuslist.v1` |
+| v1.7.0 | `attest.attestation.v1`, `attest.attestation.v2` | `attest.statuslist.v1` |
+
+**Notice (2026-12-12): `attest.attestation.v2`.** v1.7.0 reads version 2
+attestations, which add three signed control counts (see §4.4.3 of
+[the verification guide](docs/security/attest-verification.md)). Version 2
+documents will not be issued before **2027-03-12**, 90 days after this
+release. Until then every document is version 1, which every release reads.
+A verifier older than v1.7.0 cannot read a version 2 document: it stops with
+exit 2 ("could not check"), never with a pass. Update before that date.
 
 - A change to either format that older verifiers cannot read is announced at
   least 90 days before it takes effect.
@@ -542,8 +551,9 @@ The verifier checks two document formats, and no other version of either:
   [changelog](CHANGELOG.md) for what each release changed.
 - A document with a format version the verifier does not know is never read as
   an older format, and is never verified. An attestation whose `docVersion` or
-  posture version is not the one above stops the run with exit 2 ("could not
-  check", the canonical encoder refuses it). A status list with another
+  posture version is not one of those above, or whose envelope and posture
+  versions do not pair (v1 with v1, v2 with v2), stops the run with exit 2
+  ("could not check", the canonical encoder refuses it). A status list with another
   `docVersion` is `unknown`, exit 3.
 
 ## Verifying a release
@@ -619,7 +629,7 @@ in [docs/security/browser-verifier.md](docs/security/browser-verifier.md#how-to-
   checks it: valid SPDX JSON, the script's sha256 and version, the licence, the
   requirements with the minimums above, and identical bytes on a second run.
 - `bash tests/vectors.sh` runs the published, versioned test vectors in
-  `tests/vectors/v1/`: fixed documents, TEST-ONLY keys, a fixed `--now` and the
+  `tests/vectors/v1/` and `tests/vectors/v2/` (what version 2 adds): fixed documents, TEST-ONLY keys, a fixed `--now` and the
   expected exit code and reason for each, so you can check another verifier
   against them. `tests/run.sh` runs them too; see `tests/vectors/v1/README.md`.
   The few cases that use real Sigstore bundles need cosign ≥ 3.1.3 and the

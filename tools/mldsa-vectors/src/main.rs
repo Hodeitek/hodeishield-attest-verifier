@@ -23,10 +23,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-/// Fewer checked cases than this fails the run, so that cases silently falling
-/// into "skipped" cannot hide a regression. Equal to the count measured on
-/// 2026-10-11 (see README.md). Raise it when vectors are added; never lower it.
-const MIN_CHECKED: usize = 47;
+/// Fewer checked cases than this, per vector set (the last component of the
+/// directory), fails the run, so that cases silently falling into "skipped"
+/// cannot hide a regression. v1: the count measured on 2026-10-11; v2: the count
+/// measured on 2026-12-12 (see README.md). Raise an entry when vectors are added;
+/// never lower one. A set that is not listed is refused.
+const MIN_CHECKED: &[(&str, usize)] = &[("v1", 47), ("v2", 9)];
 
 #[derive(Clone, Copy, PartialEq)]
 enum Want {
@@ -277,6 +279,12 @@ fn main() -> ExitCode {
 }
 
 fn run(dir: &Path, script: &Path) -> Result<ExitCode, String> {
+    let set = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let min_checked = MIN_CHECKED
+        .iter()
+        .find(|(name, _)| *name == set)
+        .map(|(_, n)| *n)
+        .ok_or_else(|| format!("no checked-case floor for the vector set {set:?}; add one to MIN_CHECKED"))?;
     let manifest = read_json(&dir.join("vectors.json"))?;
     let cases = manifest
         .get("cases")
@@ -374,8 +382,8 @@ fn run(dir: &Path, script: &Path) -> Result<ExitCode, String> {
         println!("FAILED: the primitive and the reference disagree on {disagreed} case(s)");
         return Ok(ExitCode::from(1));
     }
-    if checked < MIN_CHECKED {
-        println!("FAILED: {checked} cases checked, fewer than the floor of {MIN_CHECKED}; cases were skipped that used to be checked");
+    if checked < min_checked {
+        println!("FAILED: {checked} cases checked, fewer than the floor of {min_checked} for {set}; cases were skipped that used to be checked");
         return Ok(ExitCode::from(1));
     }
     Ok(ExitCode::SUCCESS)

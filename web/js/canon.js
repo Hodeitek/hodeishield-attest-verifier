@@ -11,8 +11,14 @@
   var HV = root.HV || (root.HV = {});
   var B = HV.base, J = HV.json;
 
-  var ENVELOPE_DOMAIN = B.utf8("hodei-shield.attest.attestation.v1");
-  var POSTURE_DOMAIN = B.utf8("hodei-shield.attest.posture.v1");
+  // Each envelope version nests exactly one posture version (CANON_PY's PAIRS);
+  // a version's domain separator is "hodei-shield." followed by its name.
+  var PAIRS = { "attest.attestation.v1": "attest.posture.v1", "attest.attestation.v2": "attest.posture.v2" };
+  var POSTURE_V2 = "attest.posture.v2";
+  var COUNTS = ["controlsPublished", "controlsMeasured", "controlsDeclared"]; // v2: F9, F10, F11
+  var MAX_PUBLISHED_CONTROLS = 4096;
+  function domainOf(version) { return B.utf8("hodei-shield." + version); }
+  function pairOf(doc) { return Object.prototype.hasOwnProperty.call(PAIRS, doc) ? PAIRS[doc] : null; }
   var STATUS_DOMAIN = B.utf8("hodei-shield.attest.statuslist.v1");
   var MAX_FIELD_BYTES = 4096;
   var MAX_FRAMEWORKS = 64;
@@ -42,9 +48,21 @@
     return o.get(name);
   }
 
-  function postureBytes(p) {
+  // a JSON integer in 0..MAX_PUBLISHED_CONTROLS: no fraction, no exponent, not a string
+  function count(p, k) {
+    if (!p.has(k)) throw new Error("canonical: posture." + k + " is required in attest.posture.v2");
+    var v = p.get(k);
+    if (!J.isNum(v) || !v.isInt()) throw new Error("canonical: posture." + k + " must be an integer");
+    var n = v.pyInt();
+    if (n < 0n || n > BigInt(MAX_PUBLISHED_CONTROLS)) throw new Error("canonical: posture." + k + " is outside 0.." + MAX_PUBLISHED_CONTROLS);
+    return u64(n);
+  }
+
+  function postureBytes(p, expect) {
     if (!J.isObj(p)) throw new Error("canonical: posture must be an object");
-    if (member(p, "version") !== "attest.posture.v1") throw new Error("canonical: unsupported posture version");
+    var version = member(p, "version");
+    if (version !== "attest.posture.v1" && version !== POSTURE_V2) throw new Error("canonical: unsupported posture version");
+    if (expect !== undefined && version !== expect) throw new Error("canonical: this docVersion must nest posture version " + expect);
     var vis = member(p, "visibility");
     if (vis !== "public" && vis !== "gated") throw new Error("canonical: bad visibility");
     var list = need(p, "frameworks");
@@ -60,21 +78,23 @@
     for (var i = 1; i < fw.length; i++) {
       if (B.bytesCompare(fw[i - 1].key, fw[i].key) === 0) throw new Error("canonical: duplicate framework code"); // R3
     }
-    var out = [POSTURE_DOMAIN, strOf(need(p, "version"), "version"), strOf(need(p, "slug"), "slug"),
+    var out = [domainOf(version), strOf(need(p, "version"), "version"), strOf(need(p, "slug"), "slug"),
       strOf(need(p, "orgName"), "orgName"), strOf(vis, "visibility"),
       strOf(need(p, "generatedAt"), "generatedAt"), opt(member(p, "expiresAt"), "expiresAt"),
       opt(member(p, "lastCheckedAt"), "lastCheckedAt"), u64(fw.length)];
     fw.forEach(function (e) {
       out.push(strOf(need(e.f, "code"), "code"), strOf(need(e.f, "label"), "label"), strOf(need(e.f, "band"), "band"));
     });
+    if (version === POSTURE_V2) COUNTS.forEach(function (k) { out.push(count(p, k)); }); // F9..F11
     return B.concat(out);
   }
 
   function envelopeBytes(c) {
     if (!J.isObj(c)) throw new Error("canonical: claims must be an object");
-    if (member(c, "docVersion") !== "attest.attestation.v1") throw new Error("canonical: claims.docVersion must be attest.attestation.v1");
-    var nested = postureBytes(member(c, "posture")); // E7 first, as the script does
-    return B.concat([ENVELOPE_DOMAIN, strOf(c.get("docVersion"), "docVersion"), strOf(need(c, "iss"), "iss"),
+    var doc = member(c, "docVersion"), pv = typeof doc === "string" ? pairOf(doc) : null;
+    if (pv === null) throw new Error("canonical: claims.docVersion must be one of " + Object.keys(PAIRS).sort().join(", "));
+    var nested = postureBytes(member(c, "posture"), pv); // E7 first, as the script does
+    return B.concat([domainOf(doc), strOf(c.get("docVersion"), "docVersion"), strOf(need(c, "iss"), "iss"),
       strOf(need(c, "kid"), "kid"), opt(member(c, "jti"), "jti"), opt(member(c, "nonce"), "nonce"),
       opt(member(c, "overallBand"), "overallBand"), bs(nested)]);
   }
@@ -111,14 +131,20 @@
       for (var i = 0; i < 8; i++) r = (r << 8n) | BigInt(v[i]);
       return r;
     }
-    lit(ENVELOPE_DOMAIN);
+    var env = null;
+    Object.keys(PAIRS).forEach(function (d) {
+      var x = domainOf(d);
+      if (env === null && cur.length >= x.length && B.bytesEqual(cur.subarray(0, x.length), x)) env = d;
+    });
+    if (env === null) throw new Error("decode: wrong domain separator");
+    lit(domainOf(env));
     var c = new J.JObj();
     c.set("docVersion", st()); c.set("iss", st()); c.set("kid", st());
     c.set("jti", optS()); c.set("nonce", optS()); c.set("overallBand", optS());
     var nested = raw();
     if (pos !== cur.length) throw new Error("decode: trailing bytes after the envelope");
     cur = nested; pos = 0;
-    lit(POSTURE_DOMAIN);
+    lit(domainOf(PAIRS[env]));
     var p = new J.JObj();
     p.set("version", st()); p.set("slug", st()); p.set("orgName", st()); p.set("visibility", st());
     p.set("generatedAt", st()); p.set("expiresAt", optS()); p.set("lastCheckedAt", optS());
@@ -131,6 +157,13 @@
       fws.push(f);
     }
     p.set("frameworks", fws);
+    if (PAIRS[env] === POSTURE_V2) {
+      COUNTS.forEach(function (k) { // F9..F11
+        var v = u64d();
+        if (v > BigInt(MAX_PUBLISHED_CONTROLS)) throw new Error("decode: control count out of range");
+        p.set(k, new J.JNum(v.toString()));
+      });
+    }
     if (pos !== cur.length) throw new Error("decode: trailing bytes after the posture");
     c.set("posture", p);
     return c;
@@ -177,5 +210,5 @@
     return B.concat(out);
   }
 
-  HV.canon = { postureBytes: postureBytes, envelopeBytes: envelopeBytes, decodeEnvelope: decodeEnvelope, statusBytes: statusBytes };
+  HV.canon = { MAX_PUBLISHED_CONTROLS: MAX_PUBLISHED_CONTROLS, COUNTS: COUNTS, postureBytes: postureBytes, envelopeBytes: envelopeBytes, decodeEnvelope: decodeEnvelope, statusBytes: statusBytes };
 })(typeof globalThis !== "undefined" ? globalThis : this);

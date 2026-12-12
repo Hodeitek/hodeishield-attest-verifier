@@ -3,7 +3,7 @@
 
 name: ML-DSA vectors
 
-# Runs the ML-DSA-65 verify primitive of aws-lc-rs over tests/vectors/v1 and
+# Runs the ML-DSA-65 verify primitive of aws-lc-rs over tests/vectors/v1, v2 and
 # compares its signature verdict with the reference script's (issue #30). It
 # builds a C library (AWS-LC) and a Rust program, so it only runs when the
 # harness, the vectors, the script (whose canonical encoders it runs) or this
@@ -53,3 +53,5 @@ jobs:
         run: cargo build --locked --release
       - name: Run the harness over tests/vectors/v1
         run: tools/mldsa-vectors/target/release/mldsa-vectors tests/vectors/v1 scripts/attest/verify-attestation.sh
+      - name: Run the harness over tests/vectors/v2
+        run: tools/mldsa-vectors/target/release/mldsa-vectors tests/vectors/v2 scripts/attest/verify-attestation.sh

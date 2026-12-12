@@ -497,6 +497,10 @@ There are **two** encodings here, one nested inside the other, and you need both
 | **Envelope** | `hodei-shield.attest.attestation.v1` | **E1..E7** | **The signed bytes.** The JWS payload. |
 | **Posture** | `hodei-shield.attest.posture.v1` | **F1..F8** | The frozen v1 posture. Nested verbatim as **E7**. |
 
+Version 2 (§4.4.3) is the same pair with `.v2` domains, and its posture appends
+three signed counts, **F9..F11**. Each envelope version nests exactly one
+posture version: v1 over v1, v2 over v2, nothing else.
+
 If you implement only the posture encoder you will produce bytes the signature
 was never over, and every genuine attestation will look forged. Start from the
 envelope.
@@ -605,6 +609,47 @@ The domain separators also keep these signature spaces disjoint from every other
 digest in the platform, and from each other — an attestation signature can never
 be replayed as an ingest-envelope signature, and a bare posture encoding can
 never be mistaken for a signed envelope, even with identical key material.
+
+#### 4.4.3 Version 2 — `hodei-shield.attest.attestation.v2` over `hodei-shield.attest.posture.v2`
+
+Version 2 is version 1 with three counts appended to the posture. Everything
+above holds unchanged except the domains, the two version strings and F9..F11:
+
+```
+envelope := DOMAIN || E1 || … || E7          (as in §4.4.1)
+DOMAIN   := the 34 raw bytes UTF8("hodei-shield.attest.attestation.v2")
+E1       := str(docVersion)  MUST equal "attest.attestation.v2"
+E7       := bytes(posture)   the F1..F11 bytes below, nested whole
+
+canonical := DOMAIN || F1 || … || F8 || F9 || F10 || F11
+DOMAIN    := the 30 raw bytes UTF8("hodei-shield.attest.posture.v2")
+F1        := str(version)    MUST equal "attest.posture.v2"
+F2..F8    := as in §4.4.2
+F9        := u64(controlsPublished)
+F10       := u64(controlsMeasured)
+F11       := u64(controlsDeclared)
+```
+
+The three counts are members of the posture object, next to `frameworks`:
+
+| Member | Meaning |
+| --- | --- |
+| `controlsPublished` | the controls this posture publishes |
+| `controlsMeasured` | of those, the ones an automated check read recently. A reading that found a problem counts: this is a count of readings, not of results, and says nothing about whether any control is met |
+| `controlsDeclared` | of those, the ones the organisation described without such a reading |
+
+**Rules for version 2.**
+
+| | |
+| --- | --- |
+| **V1** | **Strict pairing.** An `attest.attestation.v2` envelope nests only an `attest.posture.v2` posture, and an `attest.attestation.v1` envelope only an `attest.posture.v1` one. Any other pairing, and any other version, is refused by the encoder: the verifier stops with `canonicalise_failed` (exit 2) for claims, or `payload_not_envelope` (exit 1) for an attached payload, before any signature is trusted. |
+| **V2** | Each count is a JSON integer from 0 to **4096** (`MAX_PUBLISHED_CONTROLS`): no fraction (`3.0`), no exponent (`3e0`), not negative, not a string, not a boolean. A count outside that range is refused by the encoder like any other malformed field. All three are **required** in v2; in a v1 document the same members are unsigned and refused (`unsigned_member`). |
+| **V3** | `controlsMeasured + controlsDeclared` MUST equal `controlsPublished`. The counts are inside the signature, so a document that breaks this was issued that way: the verifier reports `control_counts_mismatch` (exit 1). |
+| **V4** | A `gated` posture MUST sign `0`, `0`, `0`, as it signs no frameworks and no heartbeat; anything else is `redaction_violation` (exit 1). |
+
+A verifier shows the counts as three numbers and nothing more: not as a ratio,
+a percentage or a score. They describe how the published picture was put
+together, not how good it is.
 
 ### 4.5 A complete independent implementation, in 35 lines
 

@@ -234,7 +234,7 @@
   // ---- reason texts ------------------------------------------------------------
   var STRUCTURE = ["header_alg_invalid", "header_typ_invalid", "header_not_allowed", "header_too_large", "signature_size_invalid",
     "kid_mismatch", "payload_claims_mismatch", "payload_not_envelope", "date_unparseable", "generated_at_missing", "missing_expiry", "ttl_exceeded",
-    "unsupported_version", "duplicate_key", "unsigned_member", "iss_empty", "slug_empty", "overall_band_mismatch", "redaction_violation", "nul_byte"];
+    "unsupported_version", "duplicate_key", "unsigned_member", "iss_empty", "slug_empty", "overall_band_mismatch", "redaction_violation", "control_counts_mismatch", "nul_byte"];
   var UNREADABLE = ["attestation_unparseable", "attestation_signature_missing", "claims_posture_missing", "jws_not_compact", "jws_too_many_dots",
     "jws_detached_needs_claims", "header_not_base64url", "signature_not_base64url", "payload_not_base64url", "public_key_not_base64url",
     "canonicalise_failed", "canonicalise_posture_failed", "claims_unreadable", "attestation_unreadable", "jws_unreadable"];
@@ -397,6 +397,15 @@
       ul.appendChild(el("li", "", clean(f.label) + " (" + clean(f.code) + "): " + bandText));
     });
     row("content.frameworks", ul);
+    // version 2: three signed counts, shown as counts and nothing else (no ratio,
+    // no bar): "measured" says a check read the control, not what it found
+    if (a.controls) {
+      [["controlsPublished", "content.controlsPublished"], ["controlsMeasured", "content.controlsMeasured"],
+        ["controlsDeclared", "content.controlsDeclared"]].forEach(function (c) {
+        var v = a.controls[c[0]];
+        if (typeof v === "number") row(c[1], String(v));
+      });
+    }
   }
 
   function renderTech(res) {
