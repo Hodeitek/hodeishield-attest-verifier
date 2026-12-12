@@ -32,10 +32,17 @@ as [SECURITY.md](SECURITY.md#supported-versions) says.
   zero counts, or it is a `redaction_violation`.
 - The page shows the three counts of a verified version 2 document, as plain
   numbers in all six languages, never as a ratio or a score.
-- `tests/vectors/v2/`: 25 cases for version 2 (valid documents, every pairing
+- `tests/vectors/v2/`: 26 cases for version 2 (valid documents, every pairing
   of versions, broken and out-of-range counts, the 4096 limit, an unknown
-  version). Every runner, shell and browser, runs both sets. `tests/vectors/v1/`
-  is unchanged.
+  version, and a version 1 document signed as such then relabelled version 2
+  with counts added). Every runner, shell and browser, runs both sets.
+  `tests/vectors/v1/` is unchanged.
+- `tests/web-differential.sh` also compares version 2 inputs between the script
+  and the page, with the exact exit code and reason code: a count of `-0`, a
+  duplicated count member (signed value first, then last), an attached payload
+  whose domain separator disagrees with the version member, a version 1 document
+  relabelled version 2, and a `NaN` count (a documented reason-code difference,
+  both exit 2).
 
 ### Changed
 - The pairing of versions is strict: a v2 envelope over a v1 posture, a v1

@@ -27,12 +27,12 @@
     throw new Error("unknown place " + g.where);
   };
 
-  // the arguments of a case, with {v1}, {fx} and {gen} replaced by the given strings
+  // the arguments of a case, with {v1}, {v2}, {fx} and {gen} replaced by the given strings
   D.args = function (c, spec, places) {
     var base = c.template ? spec.templates[c.template] : c.args;
     var tail = c.defaults || spec.defaults;
     return base.concat(tail).map(function (a) {
-      return a.replace("{v1}", places.v1).replace("{fx}", places.fx).replace("{gen}", places.gen);
+      return a.replace("{v1}", places.v1).replace("{v2}", places.v2).replace("{fx}", places.fx).replace("{gen}", places.gen);
     });
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

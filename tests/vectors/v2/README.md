@@ -47,6 +47,16 @@ to them unchanged: they sign nothing real.
 - `keys/`: the TEST-ONLY keys.
 - `SHA256SUMS`: sha-256 of every file in this directory except itself.
 
+## Relabelling
+
+The version is signed twice, in the domain separator and in the version member, so
+relabelling a document in either direction breaks the signature (`signature_invalid`,
+exit 1): `v2-relabelled-as-v1` strips the counts from a version 2 document and calls
+it version 1; `v2-v1-signed-relabelled-as-v2` takes a version 1 document, calls it
+version 2 and adds the counts. Version 2 inputs are also compared between the script
+and the page in `tests/web/differential/cases.json` (fixtures made by
+`tests/web/differential/mint-fixtures-v2.sh`).
+
 ## Regenerating
 
 `python3 tests/lib/gen_vectors_v2.py` rewrites the set from scratch with fresh

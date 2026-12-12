@@ -1030,6 +1030,160 @@
     "exit": 2,
     "reason": "unknown_kid"
    }
+  },
+  {
+   "id": "v2-count-negative-zero",
+   "why": "version 2: a signed count of 0 written -0 after signing; the same integer, so the signature holds and the document is read the same way by both",
+   "args": [
+    "--attestation",
+    "{fx}/v2-neg-zero-count.json"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 0,
+    "reason": "verified"
+   }
+  },
+  {
+   "id": "v2-count-duplicate-signed-first",
+   "why": "version 2: controlsDeclared written twice, the signed value first and another value last; the member is not read as the signed one",
+   "args": [
+    "--attestation",
+    "{fx}/v2-dup-count-signed-first.json"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 1,
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "id": "v2-count-duplicate-signed-last",
+   "why": "version 2: controlsDeclared written twice, another value first and the signed value last",
+   "args": [
+    "--attestation",
+    "{fx}/v2-dup-count-signed-last.json"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 1,
+    "reason": "duplicate_key"
+   }
+  },
+  {
+   "id": "v2-attached-envelope-separator-v1",
+   "why": "version 2: an attached payload, genuinely signed, whose envelope domain separator says v1 while the envelope version (E1) says v2",
+   "args": [
+    "--jws",
+    "{fx}/v2-attached-envelope-separator-v1.jws"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 1,
+    "reason": "payload_not_envelope"
+   }
+  },
+  {
+   "id": "v2-attached-posture-separator-v1",
+   "why": "version 2: an attached payload, genuinely signed, whose posture domain separator says v1 while the posture version (F1) says v2",
+   "args": [
+    "--jws",
+    "{fx}/v2-attached-posture-separator-v1.jws"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 1,
+    "reason": "payload_not_envelope"
+   }
+  },
+  {
+   "id": "v2-v1-signed-relabelled-as-v2",
+   "why": "version 2: a document signed as v1, relabelled v2 with the three counts added; the version is signed, so the signature fails (the vector of the same name in tests/vectors/v2)",
+   "args": [
+    "--attestation",
+    "{v2}/attestations/relabelled-v1-as-v2.json"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 1,
+    "reason": "signature_invalid"
+   }
+  },
+  {
+   "id": "v2-nan-count",
+   "why": "version 2: controlsDeclared is the token NaN. Both refuse it with exit 2, but the script's canonicaliser says canonicalise_failed and the page's JSON reader says attestation_unparseable (a documented reason difference; the exit code still has to match)",
+   "args": [
+    "--attestation",
+    "{fx}/v2-nan-count.json"
+   ],
+   "defaults": [
+    "--jwks",
+    "{v2}/keys/test-only-issuer-jwks.json",
+    "--expect-slug",
+    "fixture-org",
+    "--expect-issuer",
+    "https://issuer.test",
+    "--now",
+    "1767225900"
+   ],
+   "expect": {
+    "exit": 2,
+    "reason": "canonicalise_failed"
+   }
   }
  ],
  "templates": {
@@ -1052,5 +1206,5 @@
    "{v1}/keys/test-only-status-jwks.json"
   ]
  },
- "minimum": 73
+ "minimum": 80
 }

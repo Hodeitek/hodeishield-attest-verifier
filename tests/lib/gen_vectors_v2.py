@@ -113,6 +113,25 @@ def build(g):
            ["--attestation", A + "relabelled-v1.json"] + COMMON, 1, "signature_invalid",
            "SIGNATURE DOES NOT VERIFY", signature_only=True)
 
+    # the opposite relabelling: a genuine v1 document, signed as v1, with the version
+    # members rewritten to v2 and the three counts added afterwards
+    def v1_signed_as_v2(p):
+        tmp = p + ".v1.tmp"
+        g.run_mint("attest", "--key", g.path(gv.K_ISSUER), "--out", tmp, "--slug", gv.SLUG, "--iss", gv.ISS,
+                   "--generated-at", gv.GEN, "--expires-at", gv.EXP, "--framework", "iso27001=substantial",
+                   "--framework", "nis2=basic")
+        d = json.load(open(tmp))
+        os.unlink(tmp)
+        c = d["attestation"]["claims"]
+        c["docVersion"], c["posture"]["version"] = DOC2, POST2
+        c["posture"].update(controlsPublished=12, controlsMeasured=9, controlsDeclared=3)
+        json.dump(d, open(p, "w"), indent=2)
+    g.make(A + "relabelled-v1-as-v2.json", v1_signed_as_v2)
+    g.case("v2-v1-signed-relabelled-as-v2", "A genuine v1 document relabelled v2 with the three counts added: "
+           "the version is signed, in the domain separator and in the version member, so the signature fails.",
+           ["--attestation", A + "relabelled-v1-as-v2.json"] + COMMON, 1, "signature_invalid",
+           "SIGNATURE DOES NOT VERIFY", signature_only=True)
+
     # ---- invariants ----------------------------------------------------------
     g.attest2(A + "counts-mismatch.json", controls="12,9,2")
     g.case("v2-counts-mismatch", "Genuinely signed, but measured + declared (9 + 2) is not published (12).",
