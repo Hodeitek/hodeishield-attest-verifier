@@ -3064,9 +3064,7 @@ if all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 4096 for x i
     sys.stdout.write("%d %d %d" % tuple(v))
 PY
 )"
-    read -r CTL_PUB CTL_MEAS CTL_DECL <<EOF_COUNTS || true
-$CONTROL_COUNTS
-EOF_COUNTS
+    read -r CTL_PUB CTL_MEAS CTL_DECL <<< "$CONTROL_COUNTS" || true
     case "${CTL_PUB:-x}${CTL_MEAS:-x}${CTL_DECL:-x}" in
       *[!0-9]*) CTL_PUB=''; CTL_MEAS=''; CTL_DECL='' ;;
     esac

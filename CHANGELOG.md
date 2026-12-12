@@ -17,7 +17,7 @@ as [SECURITY.md](SECURITY.md#supported-versions) says.
 ## v1.7.0 - 2026-12-12
 
 `verify-attestation.sh` changes. sha256
-`a11a9b2ce68b23dc8d87ad117d2033c78227ea33c8047080b556b6fa6f1d7663`.
+`dbdfa2a752ca823e63f871ab0cdeedd2978f6f00b0c4413a01172f422261b765`.
 
 ### Added
 - `attest.attestation.v2` attestations, nesting an `attest.posture.v2` posture.
