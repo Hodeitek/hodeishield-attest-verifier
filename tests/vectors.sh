@@ -4,12 +4,13 @@
 # =============================================================================
 # tests/vectors.sh — run the published test vectors against the verifier.
 #
-# tests/vectors/v1/ is a static, committed set of documents, keys and expected
-# outcomes (see its README.md). This runner:
+# tests/vectors/v1/ and tests/vectors/v2/ are static, committed sets of
+# documents, keys and expected outcomes (see their README.md): v1 for
+# attest.attestation.v1, v2 for what version 2 adds. For each set, this runner:
 #
-#   1. checks every file in v1/ against SHA256SUMS (a vector that changed is a
-#      failure, not a surprise), then
-#   2. runs every case in vectors.json from inside v1/ as
+#   1. checks every file in the set against SHA256SUMS (a vector that changed is
+#      a failure, not a surprise), then
+#   2. runs every case in vectors.json from inside the set's directory as
 #        NO_COLOR=1 bash "$VERIFIER" <args...>
 #      and asserts the exit code, the `match` line of the reference script's
 #      output, any `absent` lines, and (when recorded) the canonical sha-256.
@@ -34,7 +35,7 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERIFIER="${VERIFIER:-$ROOT/scripts/attest/verify-attestation.sh}"
-VDIR="$ROOT/tests/vectors/v1"
+SETS="v1 v2"
 
 T="$(mktemp -d)"; chmod 700 "$T"
 trap 'rm -rf -- "$T"' EXIT
@@ -107,7 +108,7 @@ elif int(got) == 0 and not isinstance(o.get("attested"), (dict, type(None))): pr
 # The checker itself, before it judges any case: an object on which it raises
 # must be a failure, and a well-formed one must pass.
 if [ "$JSON_MODE" -eq 1 ]; then
-  echo '# vectors v1 --json: the checker'
+  echo '# vectors --json: the checker'
   : > "$T/self.err"
   printf '{"schema":"hodeishield.verifier.result.v1","exit_code":1,"reason":"x","checks":5,"attested":null}\n' > "$T/self-raise.out"
   printf '{"schema":"hodeishield.verifier.result.v1","exit_code":1,"reason":"x","checks":[],"attested":null}\n' > "$T/self-good.out"
@@ -122,7 +123,11 @@ if [ "$JSON_MODE" -eq 1 ]; then
   fi
 fi
 
-echo '# vectors v1: SHA256SUMS'
+TOTAL_PASSED=0; TOTAL_FAILED=0; TOTAL_SKIPPED=0
+for SET in $SETS; do
+VDIR="$ROOT/tests/vectors/$SET"
+PASSED=0; FAILED=0; SKIPPED=0
+echo "# vectors $SET: SHA256SUMS"
 if ! python3 -I - "$VDIR" <<'PY'
 import hashlib, os, sys
 root = sys.argv[1]
@@ -147,7 +152,7 @@ if bad:
 print("ok - %d files match SHA256SUMS" % len(listed))
 PY
 then
-  echo '# vectors v1: SHA256SUMS does not match; not running the cases'
+  echo "# vectors $SET: SHA256SUMS does not match; not running the cases"
   exit 1
 fi
 
@@ -172,7 +177,7 @@ then
   exit 1
 fi
 
-echo '# vectors v1: cases'
+echo "# vectors $SET: cases"
 cd "$VDIR" || exit 1
 while IFS= read -r -d '' id; do
   IFS= read -r -d '' want
@@ -198,7 +203,7 @@ while IFS= read -r -d '' id; do
     continue
   fi
 
-  out="$T/out.$((PASSED + FAILED + SKIPPED))"
+  out="$T/out.$SET.$((PASSED + FAILED + SKIPPED))"
   why=''
   if [ "$JSON_MODE" -eq 1 ]; then
     NO_COLOR=1 bash "$VERIFIER" "${args[@]}" --json > "$out" 2> "$out.err" < /dev/null
@@ -234,5 +239,13 @@ while IFS= read -r -d '' id; do
 done < "$T/cases.bin"
 
 echo
-printf '# vectors v1%s: %d passed, %d failed, %d skipped\n' "$MODE_LABEL" "$PASSED" "$FAILED" "$SKIPPED"
-[ "$FAILED" -eq 0 ] && [ "$PASSED" -gt 0 ]
+printf '# vectors %s%s: %d passed, %d failed, %d skipped\n' "$SET" "$MODE_LABEL" "$PASSED" "$FAILED" "$SKIPPED"
+echo
+[ "$PASSED" -gt 0 ] || FAILED=$((FAILED + 1))   # an empty set is a failure, not a pass
+TOTAL_PASSED=$((TOTAL_PASSED + PASSED)); TOTAL_FAILED=$((TOTAL_FAILED + FAILED))
+TOTAL_SKIPPED=$((TOTAL_SKIPPED + SKIPPED))
+done
+
+printf '# vectors (all sets: %s)%s: %d passed, %d failed, %d skipped\n' "$SETS" "$MODE_LABEL" \
+  "$TOTAL_PASSED" "$TOTAL_FAILED" "$TOTAL_SKIPPED"
+[ "$TOTAL_FAILED" -eq 0 ] && [ "$TOTAL_PASSED" -gt 0 ]

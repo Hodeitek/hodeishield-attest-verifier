@@ -6,11 +6,50 @@ bundles; see [Verifying a release](README.md#verifying-a-release).
 
 ## Compatibility
 
-Every release so far verifies `attest.attestation.v1` documents and
-`attest.statuslist.v1` status lists, and no other format version. A change to
+Releases up to v1.6.2 verify `attest.attestation.v1` documents and
+`attest.statuslist.v1` status lists, and no other format version. From v1.7.0
+`attest.attestation.v2` is read as well; version 2 documents will not be issued
+before 2027-03-12. A change to
 either format that older verifiers cannot read is announced at least 90 days
 before it takes effect. Each major version gets security fixes for five years,
 as [SECURITY.md](SECURITY.md#supported-versions) says.
+
+## v1.7.0 - 2026-12-12
+
+`verify-attestation.sh` changes. sha256
+`a11a9b2ce68b23dc8d87ad117d2033c78227ea33c8047080b556b6fa6f1d7663`.
+
+### Added
+- `attest.attestation.v2` attestations, nesting an `attest.posture.v2` posture.
+  Version 2 is version 1 plus three signed counts at the end of the posture:
+  `controlsPublished`, `controlsMeasured` (read by an automated check recently,
+  whatever the reading found) and `controlsDeclared` (described by the
+  organisation without such a reading). Each is an integer from 0 to 4096. The
+  encoding is in §4.4.3 of the verification guide.
+- Two new reason codes: `control_counts_valid`, and `control_counts_mismatch`
+  (exit 1) for a version 2 document whose measured and declared counts do not
+  add up to the published count. A `gated` version 2 posture must carry three
+  zero counts, or it is a `redaction_violation`.
+- The page shows the three counts of a verified version 2 document, as plain
+  numbers in all six languages, never as a ratio or a score.
+- `tests/vectors/v2/`: 25 cases for version 2 (valid documents, every pairing
+  of versions, broken and out-of-range counts, the 4096 limit, an unknown
+  version). Every runner, shell and browser, runs both sets. `tests/vectors/v1/`
+  is unchanged.
+
+### Changed
+- The pairing of versions is strict: a v2 envelope over a v1 posture, a v1
+  envelope over a v2 posture and any unknown version are refused before any
+  signature work, with exit 2 for claims and exit 1 for an attached payload.
+- `docs/security/reason-codes.md` now says what the code does for an unknown
+  `docVersion`: the canonical encoder refuses it, so the run ends as
+  `canonicalise_failed`, exit 2. `unsupported_version` (exit 1) stays as a
+  defence-in-depth check that a document cannot reach today.
+
+### Notice
+- Version 2 documents will not be issued before 2027-03-12, 90 days after this
+  release. A verifier older than v1.7.0 stops on one with exit 2, never with a
+  pass.
 
 ## v1.6.2 - 2026-10-15
 

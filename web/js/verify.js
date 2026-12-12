@@ -20,7 +20,7 @@
   var HV = root.HV || (root.HV = {});
   var B = HV.base, J = HV.json, C = HV.canon;
 
-  var VERSION = "1.6.2";
+  var VERSION = "1.7.0";
   var NOW_MAX = 253402300799;
   var MAX_TTL_SECONDS = 3600;
   var POSTURE_CLOCK_SKEW_SECONDS = 300;
@@ -452,7 +452,7 @@
           var bv = claimsObj.get("overallBand");
           var BAND_PRESENT = !(bv === null || bv === undefined);
 
-          if (DOCV === "attest.attestation.v1") ok("doc_version_valid"); else bad("unsupported_version");
+          if (DOCV === "attest.attestation.v1" || DOCV === "attest.attestation.v2") ok("doc_version_valid"); else bad("unsupported_version");
           if (dupKeys.length) bad("duplicate_key");
           var unsigned = unsignedMembers(claimsObj);
           if (!unsigned.length && !dupKeys.length) ok("members_signed");
@@ -482,12 +482,29 @@
           var DERIVED_BAND = ranks.length ? STRENGTH[Math.min.apply(null, ranks)] : "";
           if (CLAIMS_BAND === DERIVED_BAND) ok("overall_band_valid"); else bad("overall_band_mismatch");
 
+          // Version 2 signs three control counts: "measured" was read by an
+          // automated check recently (whatever it found), "declared" was not.
+          // Every published control is one or the other.
+          var CONTROLS_ZERO = true;
+          if (DOCV === "attest.attestation.v2") {
+            var cts = C.COUNTS.map(function (k) {
+              var v = postureObj.get(k);
+              if (!J.isNum(v) || !v.isInt()) return null;
+              var n = v.pyInt();
+              return n !== null && n >= 0n && n <= BigInt(C.MAX_PUBLISHED_CONTROLS) ? n : null;
+            });
+            var countsRead = cts.every(function (n) { return n !== null; });
+            if (countsRead && cts[1] + cts[2] === cts[0]) ok("control_counts_valid"); else bad("control_counts_mismatch");
+            if (!(countsRead && cts[0] === 0n && cts[1] === 0n && cts[2] === 0n)) CONTROLS_ZERO = false;
+            if (countsRead) facts.controls = { published: Number(cts[0]), measured: Number(cts[1]), declared: Number(cts[2]) };
+          }
+
           var VISIBILITY = claimsField(postureObj, "visibility");
           if (VISIBILITY === "gated") {
             var fwCount = listItems(postureObj.get("frameworks")).length;
             var chk = postureObj.get("lastCheckedAt");
             var checkedPresent = !(chk === null || chk === undefined);
-            if (fwCount === 0 && !checkedPresent && !BAND_PRESENT) ok("redaction_valid"); else bad("redaction_violation");
+            if (fwCount === 0 && !checkedPresent && !BAND_PRESENT && CONTROLS_ZERO) ok("redaction_valid"); else bad("redaction_violation");
           }
           facts.docVersion = DOCV;
         }
@@ -536,6 +553,8 @@
     function unsignedMembers(doc) {
       var SC = ["docVersion", "iss", "kid", "jti", "nonce", "overallBand", "posture"];
       var SP = ["version", "slug", "orgName", "visibility", "generatedAt", "expiresAt", "lastCheckedAt", "frameworks"];
+      // the counts are signed only by version 2; in a version 1 document they are unsigned
+      if (doc.get("docVersion") === "attest.attestation.v2") SP = SP.concat(C.COUNTS);
       var SF = ["code", "label", "band"];
       var extra = [];
       doc.keys().forEach(function (k) { if (SC.indexOf(k) < 0) extra.push("claims." + k); });
@@ -556,7 +575,13 @@
         return { label: f.get("label"), code: f.get("code"), band: f.get("band") };
       });
       function sv(o, k) { var v = o.get(k); return v === undefined ? null : v; }
+      var controls = null;
+      if (doc.get("docVersion") === "attest.attestation.v2") {
+        controls = {};
+        C.COUNTS.forEach(function (k) { var v = p.get(k); controls[k] = J.isNum(v) ? Number(v.pyInt()) : null; });
+      }
       return {
+        docVersion: sv(doc, "docVersion"), controls: controls,
         overallBand: sv(doc, "overallBand"), orgName: sv(p, "orgName"), slug: sv(p, "slug"), visibility: sv(p, "visibility"),
         generatedAt: sv(p, "generatedAt"), expiresAt: sv(p, "expiresAt"), lastCheckedAt: sv(p, "lastCheckedAt"),
         iss: sv(doc, "iss"), kid: sv(doc, "kid"), jti: sv(doc, "jti"), nonce: sv(doc, "nonce"), frameworks: fws

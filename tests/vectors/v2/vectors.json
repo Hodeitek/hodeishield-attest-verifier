@@ -1,0 +1,551 @@
+{
+  "format": "attest.attestation.v2",
+  "statusListFormat": "attest.statuslist.v1",
+  "vectorsVersion": "v2",
+  "note": "Paths are relative to this directory; run the verifier from here. expect.exit and expect.code are the contract; expect.match is the reference script's English.",
+  "cases": [
+    {
+      "id": "v2-valid-detached",
+      "description": "A genuine v2 document (12 controls published: 9 measured, 3 declared) verifies.",
+      "args": [
+        "--attestation",
+        "attestations/valid.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "VERIFIED — this document was signed"
+      },
+      "canonical_sha256": "7608ee591058b93dfda240e591e9957d6a35e8baa78869ff93c84db5735ce1f3"
+    },
+    {
+      "id": "v2-valid-jws-claims",
+      "description": "The same v2 document as a detached JWS plus a claims file verifies.",
+      "args": [
+        "--jws",
+        "jws/valid-detached.jws",
+        "--claims",
+        "claims/valid.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "VERIFIED — this document was signed"
+      },
+      "canonical_sha256": "7608ee591058b93dfda240e591e9957d6a35e8baa78869ff93c84db5735ce1f3"
+    },
+    {
+      "id": "v2-valid-attached",
+      "description": "The same v2 document as an attached JWS alone verifies; the counts are decoded from the payload.",
+      "args": [
+        "--jws",
+        "jws/valid-attached.jws",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "the embedded payload equals the bytes re-derived"
+      },
+      "canonical_sha256": "7608ee591058b93dfda240e591e9957d6a35e8baa78869ff93c84db5735ce1f3"
+    },
+    {
+      "id": "v2-counts-shown",
+      "description": "A verified v2 document prints its three control counts.",
+      "args": [
+        "--attestation",
+        "attestations/valid.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "controls published: 12"
+      }
+    },
+    {
+      "id": "v2-status-good",
+      "description": "A genuine v2 document on a verified list that revokes nothing is good.",
+      "args": [
+        "--status-list",
+        "--status-keys",
+        "keys/test-only-status-jwks.json",
+        "--attestation",
+        "attestations/valid.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900",
+        "--status",
+        "status-lists/empty.json"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "good",
+        "match": "GOOD — not revoked, per a verified status list"
+      },
+      "canonical_sha256": "7608ee591058b93dfda240e591e9957d6a35e8baa78869ff93c84db5735ce1f3",
+      "status_canonical_sha256": "047960f5100d1f72bfd2d2cbc2fc446176adc871a0892f6ee1fe4ea53cb06ed0"
+    },
+    {
+      "id": "v2-tampered-counts",
+      "description": "The measured and declared counts changed after signing, keeping their sum: only the signature notices.",
+      "args": [
+        "--attestation",
+        "attestations/tampered-counts.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "signature_invalid",
+        "match": "SIGNATURE DOES NOT VERIFY"
+      },
+      "signature_only": true
+    },
+    {
+      "id": "v2-relabelled-as-v1",
+      "description": "A v2 document stripped of its counts and relabelled v1: both versions and both domain separators are signed, so the signature fails.",
+      "args": [
+        "--attestation",
+        "attestations/relabelled-v1.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "signature_invalid",
+        "match": "SIGNATURE DOES NOT VERIFY"
+      },
+      "signature_only": true
+    },
+    {
+      "id": "v2-counts-mismatch",
+      "description": "Genuinely signed, but measured + declared (9 + 2) is not published (12).",
+      "args": [
+        "--attestation",
+        "attestations/counts-mismatch.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "control_counts_mismatch",
+        "match": "control_counts_mismatch",
+        "absent": [
+          "SIGNATURE DOES NOT VERIFY"
+        ]
+      }
+    },
+    {
+      "id": "v2-counts-exceed",
+      "description": "Genuinely signed, but measured + declared (3 + 3) exceeds published (3).",
+      "args": [
+        "--attestation",
+        "attestations/counts-over.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "control_counts_mismatch",
+        "match": "control_counts_mismatch"
+      }
+    },
+    {
+      "id": "v2-gated-redacted",
+      "description": "A gated v2 document with no coverage, heartbeat, band or counts verifies.",
+      "args": [
+        "--attestation",
+        "attestations/gated-zero.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "no control counts"
+      }
+    },
+    {
+      "id": "v2-gated-counts-leak",
+      "description": "A gated v2 document that is otherwise redacted but signs non-zero counts.",
+      "args": [
+        "--attestation",
+        "attestations/gated-counts.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "redaction_violation",
+        "match": "redaction_violation"
+      }
+    },
+    {
+      "id": "v2-max-controls",
+      "description": "Exactly 4096 published controls, the bound, verifies.",
+      "args": [
+        "--attestation",
+        "attestations/max-controls.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 0,
+        "code": "verified",
+        "match": "VERIFIED — this document was signed"
+      },
+      "canonical_sha256": "c9380710d4aba9e4ae542c79a21f966de3949ecaa5c91113dfd3055f505b42be"
+    },
+    {
+      "id": "v2-over-max-controls",
+      "description": "4097 published controls, one over the bound: the encoder refuses it.",
+      "args": [
+        "--attestation",
+        "attestations/over-max-controls.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-over-max-attached",
+      "description": "The same as an attached JWS: the payload does not decode as an envelope, which is a failure (1).",
+      "args": [
+        "--jws",
+        "jws/over-max-attached.jws",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "payload_not_envelope",
+        "match": "decode: control count out of range"
+      }
+    },
+    {
+      "id": "mixed-envelope-v2-posture-v1",
+      "description": "A v2 envelope nesting a v1 posture, genuinely signed: refused before any signature work.",
+      "args": [
+        "--attestation",
+        "attestations/env2-posture1.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "mixed-envelope-v1-posture-v2",
+      "description": "A v1 envelope nesting a v2 posture, genuinely signed: refused.",
+      "args": [
+        "--attestation",
+        "attestations/env1-posture2.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "mixed-attached",
+      "description": "The v2-over-v1 hybrid as an attached JWS: not an envelope (1).",
+      "args": [
+        "--jws",
+        "jws/env2-posture1-attached.jws",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "payload_not_envelope",
+        "match": "decode: wrong domain separator"
+      }
+    },
+    {
+      "id": "unknown-version",
+      "description": "A genuinely signed attest.attestation.v3: an unknown version is refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/unknown-v3.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v1-carrying-counts",
+      "description": "A genuine v1 document carrying the three count members: v1 does not sign them, so they are unsigned members.",
+      "args": [
+        "--attestation",
+        "attestations/v1-with-counts.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 1,
+        "code": "unsigned_member",
+        "match": "posture.controlsPublished"
+      }
+    },
+    {
+      "id": "v2-count-missing",
+      "description": "A v2 document where controlsDeclared is absent: not a JSON integer in range, refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-missing.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-count-negative",
+      "description": "A v2 document where controlsDeclared is -3: not a JSON integer in range, refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-negative.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-count-fraction",
+      "description": "A v2 document where controlsDeclared is 3.0: not a JSON integer in range, refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-fraction.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-count-string",
+      "description": "A v2 document where controlsDeclared is the string \"3\": not a JSON integer in range, refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-string.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-count-boolean",
+      "description": "A v2 document where controlsDeclared is true: not a JSON integer in range, refused (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-boolean.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    },
+    {
+      "id": "v2-count-exponent",
+      "description": "A v2 document where controlsDeclared is 3e0: an exponent is not an integer (2).",
+      "args": [
+        "--attestation",
+        "attestations/count-exponent.json",
+        "--jwks",
+        "keys/test-only-issuer-jwks.json",
+        "--expect-slug",
+        "fixture-org",
+        "--expect-issuer",
+        "https://issuer.test",
+        "--now",
+        "1767225900"
+      ],
+      "expect": {
+        "exit": 2,
+        "code": "canonicalise_failed",
+        "match": "could not canonicalise"
+      }
+    }
+  ]
+}

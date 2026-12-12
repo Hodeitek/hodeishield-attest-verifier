@@ -3082,8 +3082,9 @@ sed -nE 's/^\| [^A-Za-z0-9 ]([a-z][a-z0-9_]*)[^A-Za-z0-9 ] \|.*/\1/p' "$RC_DOC" 
 RC_RETIRED="$T/rc.retired"
 sed -nE 's/^\| [^A-Za-z0-9 ]([a-z][a-z0-9_]*)[^A-Za-z0-9 ] \| Retired in v[0-9.]+: .*/\1/p' "$RC_DOC" | sort -u > "$RC_RETIRED"
 python3 -I -c 'import json,sys
-for c in json.load(open(sys.argv[1]))["cases"]: print(c["expect"]["code"])' \
-  "$ROOT/tests/vectors/v1/vectors.json" | sort -u > "$RC_MANIFEST"
+for m in sys.argv[1:]:
+    for c in json.load(open(m))["cases"]: print(c["expect"]["code"])' \
+  "$ROOT/tests/vectors/v1/vectors.json" "$ROOT/tests/vectors/v2/vectors.json" | sort -u > "$RC_MANIFEST"
 rc_missing="$(comm -23 "$RC_SCRIPT" "$RC_DOCS" | tr '\n' ' ')"
 rc_stale="$(comm -13 "$RC_SCRIPT" "$RC_DOCS" | comm -23 - "$RC_RETIRED" | tr '\n' ' ')"
 rc_revived="$(comm -12 "$RC_SCRIPT" "$RC_RETIRED" | tr '\n' ' ')"
@@ -3103,7 +3104,7 @@ fi
 echo
 printf '# %d passed, %d failed, %d skipped\n' "$PASSED" "$FAILED" "$SKIPPED"
 
-# The published vectors (tests/vectors/v1) are part of the same gate, and so
+# The published vectors (tests/vectors/v1 and v2) are part of the same gate, and so
 # is the proof that they catch a verifier whose signature check does nothing.
 echo
 VECTORS_RC=0

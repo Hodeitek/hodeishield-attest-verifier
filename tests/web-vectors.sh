@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Hodeitek S.L.
 # =============================================================================
-# tests/web-vectors.sh - the in-browser verifier against tests/vectors/v1, in
+# tests/web-vectors.sh - the in-browser verifier against tests/vectors/v1 and v2, in
 # real headless browsers, on the page as it is shipped.
 #
 #   bash tests/web-vectors.sh [--wasm DIR] [--browsers chrome,firefox] [--keep]
@@ -51,8 +51,10 @@ if [ -z "$WASM_DIR" ]; then
   cat "$WASM_DIR/SHA256SUMS"
 fi
 
-echo '# vectors v1: the files match SHA256SUMS'
-( cd "$ROOT/tests/vectors/v1" && sha256sum --quiet -c SHA256SUMS ) || { echo 'not ok - the vectors changed since SHA256SUMS' >&2; exit 1; }
+for SET in v1 v2; do
+  echo "# vectors $SET: the files match SHA256SUMS"
+  ( cd "$ROOT/tests/vectors/$SET" && sha256sum --quiet -c SHA256SUMS ) || { echo "not ok - the $SET vectors changed since SHA256SUMS" >&2; exit 1; }
+done
 
 echo '# assembling the page as the release bundle does'
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1792000000}" bash "$ROOT/tools/verify-page/build.sh" "$WASM_DIR" "$WORK/page" > /dev/null

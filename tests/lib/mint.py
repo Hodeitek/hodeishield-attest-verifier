@@ -61,18 +61,26 @@ def _u64(n):
     return _bytes(_u64be(n))
 
 
+# The control counts version 2 appends to the posture (F9, F10, F11).
+COUNTS = ("controlsPublished", "controlsMeasured", "controlsDeclared")
+
+
 def posture_bytes(p):
+    # The domain separator is "hodei-shield." + the version, whatever the version
+    # says: this is the issuer side, and it signs hostile documents on purpose.
     fw = sorted(p["frameworks"], key=lambda f: f["code"].encode("utf-8"))
-    out = [b"hodei-shield.attest.posture.v1", _str(p["version"]), _str(p["slug"]),
+    out = [b"hodei-shield." + p["version"].encode("utf-8"), _str(p["version"]), _str(p["slug"]),
            _str(p["orgName"]), _str(p["visibility"]), _str(p["generatedAt"]),
            _opt(p.get("expiresAt")), _opt(p.get("lastCheckedAt")), _u64(len(fw))]
     for f in fw:
         out += [_str(f["code"]), _str(f["label"]), _str(f["band"])]
+    if p["version"] == "attest.posture.v2":
+        out += [_u64(p[k]) for k in COUNTS]
     return b"".join(out)
 
 
 def envelope_bytes(c):
-    return b"".join([b"hodei-shield.attest.attestation.v1", _str(c["docVersion"]),
+    return b"".join([b"hodei-shield." + c["docVersion"].encode("utf-8"), _str(c["docVersion"]),
                      _str(c["iss"]), _str(c["kid"]), _opt(c.get("jti")),
                      _opt(c.get("nonce")), _opt(c.get("overallBand")),
                      _bytes(posture_bytes(c["posture"]))])
@@ -170,16 +178,21 @@ def cmd_attest(a):
     frameworks = [{"code": c, "label": c.upper(), "band": b}
                   for c, b in (x.split("=", 1) for x in a.framework)]
     posture = {
-        "version": "attest.posture.v1", "slug": a.slug, "orgName": a.org,
+        "version": a.posture_version, "slug": a.slug, "orgName": a.org,
         "visibility": a.visibility, "generatedAt": a.generated_at,
         "expiresAt": None if a.expires_at == "none" else a.expires_at,
-        "lastCheckedAt": a.generated_at, "frameworks": frameworks,
+        "lastCheckedAt": a.generated_at if a.last_checked_at is None
+        else None if a.last_checked_at == "none" else a.last_checked_at,
+        "frameworks": frameworks,
     }
+    if a.controls is not None:
+        # signed only by a v2 posture; on any other version they ride unsigned
+        posture.update(zip(COUNTS, (int(x) for x in a.controls.split(","))))
     ranks = ["in_progress", "basic", "substantial", "advanced"]
     band = min((f["band"] for f in frameworks), key=ranks.index) if frameworks else None
     if a.overall_band is not None:
         band = a.overall_band
-    claims = {"docVersion": "attest.attestation.v1", "iss": a.iss, "kid": kid,
+    claims = {"docVersion": a.doc_version, "iss": a.iss, "kid": kid,
               "jti": str(uuid.uuid4()), "nonce": a.nonce, "overallBand": band,
               "posture": posture}
     payload = envelope_bytes(claims)
@@ -246,6 +259,14 @@ def main():
     t.add_argument("--expires-at", required=True, help='RFC 3339, or "none" to omit it')
     t.add_argument("--nonce", default=None)
     t.add_argument("--visibility", default="public")
+    t.add_argument("--doc-version", default="attest.attestation.v1",
+                   help="claims.docVersion; also names the envelope domain separator")
+    t.add_argument("--posture-version", default="attest.posture.v1",
+                   help="posture.version; also names the posture domain separator")
+    t.add_argument("--controls", default=None,
+                   help="published,measured,declared control counts (unchecked)")
+    t.add_argument("--last-checked-at", default=None,
+                   help='RFC 3339, or "none" for null (default: --generated-at)')
     t.add_argument("--framework", action="append", default=[], help="code=band")
     t.add_argument("--header", action="append", default=[],
                    help="name=value: an extra protected-header member, signed")

@@ -3,7 +3,7 @@
 //
 // Runs in a real browser (started by tests/web/run.mjs). It frames the page as it
 // ships, then:
-//   1. runs every case of tests/vectors/v1 through the page's own HV.verify and
+//   1. runs every case of tests/vectors/v1 and v2 through the page's own HV.verify and
 //      its real WebAssembly module, and compares verdict, exit code and reason
 //      code with the case;
 //   2. drives the page like a reader (file inputs, paste, drop, the language
@@ -88,19 +88,24 @@
     return bad.join("; ");
   }
 
-  function runVectors() {
-    HVT_CASES.forEach(function (c) {
-      var why;
-      try {
-        var files = {};
-        HVT.filesOf(c.args).forEach(function (p) { files[p] = b64bytes(HVT_FILES[p], win); });
-        var res = win.HV.verify(HVT.buildInput(c.args, files), win.HV.engine);
-        why = HVT.judge(c, res);
-        if (!why && HVT.KNOWN_REASON_DIFFERENCES[c.id]) result.reasonDifferences.push(c.id);
-      } catch (e) { why = "exception: " + (e && e.message || e); }
-      result.cases.push({ id: c.id, ok: !why, why: why || "" });
+  // every case of every set: v1 (HVT_CASES over HVT_FILES), then v2, whose ids are
+  // reported as "v2/<id>" because its file paths overlap those of v1
+  function runAllCases(w, hv) {
+    [{ prefix: "", cases: HVT_CASES, files: HVT_FILES }, { prefix: "v2/", cases: HVT_V2.cases, files: HVT_V2.files }].forEach(function (set) {
+      set.cases.forEach(function (c) {
+        var why;
+        try {
+          var files = {};
+          HVT.filesOf(c.args).forEach(function (p) { files[p] = b64bytes(set.files[p], w); });
+          var res = hv.verify(HVT.buildInput(c.args, files), hv.engine);
+          why = HVT.judge(c, res);
+          if (!why && set.prefix === "" && HVT.KNOWN_REASON_DIFFERENCES[c.id]) result.reasonDifferences.push(c.id);
+        } catch (e) { why = "exception: " + (e && e.message || e); }
+        result.cases.push({ id: set.prefix + c.id, ok: !why, why: why || "" });
+      });
     });
   }
+  function runVectors() { runAllCases(win, win.HV); }
 
   // ---- driving the page as a reader -------------------------------------------
   function $(sel) { return doc.querySelector(sel); }
@@ -377,17 +382,7 @@
       if (!eng.ready) throw new Error("the signature engine did not start: " + eng.error);
       if (!HV.selfCheck(eng)) throw new Error("the signature engine failed its self-check");
       win = window;
-      HVT_CASES.forEach(function (c) {
-        var why;
-        try {
-          var files = {};
-          HVT.filesOf(c.args).forEach(function (p) { files[p] = b64bytes(HVT_FILES[p]); });
-          var res = HV.verify(HVT.buildInput(c.args, files), HV.engine);
-          why = HVT.judge(c, res);
-          if (!why && HVT.KNOWN_REASON_DIFFERENCES[c.id]) result.reasonDifferences.push(c.id);
-        } catch (e) { why = "exception: " + (e && e.message || e); }
-        result.cases.push({ id: c.id, ok: !why, why: why || "" });
-      });
+      runAllCases(null, HV);
       var dw = differentialWhy(window);
       result.ui.push({ name: "the crafted differential inputs give what the script gives", ok: !dw, why: dw });
       result.direct = true;

@@ -23,7 +23,10 @@
 #   The signature covers the ATTESTATION ENVELOPE
 #   `hodei-shield.attest.attestation.v1` (fields E1..E7), NOT the bare posture.
 #   The posture you can read is nested VERBATIM inside it as field E7, as the
-#   frozen `hodei-shield.attest.posture.v1` bytes (fields F1..F8). So there are
+#   frozen `hodei-shield.attest.posture.v1` bytes (fields F1..F8). Version 2
+#   (`...attestation.v2` nesting `...posture.v2`) is the same layout with three
+#   control counts appended to the posture (F9..F11); a v2 envelope may only
+#   nest a v2 posture and a v1 envelope a v1 posture. So there are
 #   two encoders below and you need BOTH: the inner one produces E7, the outer
 #   one produces the bytes the ML-DSA-65 signature is actually over.
 #
@@ -208,7 +211,7 @@ set -euo pipefail
 # The version this script is released as. --anchor-file refuses a key statement
 # from an older release than this (anti-rollback); tests/version-consistency.sh
 # keeps it in step with CHANGELOG.md and, on a release, with the tag.
-VERIFIER_VERSION="1.6.2"
+VERIFIER_VERSION="1.7.0"
 
 JWS_FILE=''; JWKS_FILE=''; POSTURE_FILE=''; PUB_B64URL=''
 ATTESTATION_FILE=''; CLAIMS_FILE=''
@@ -1327,8 +1330,9 @@ list_field() {
 # The canonical ATTESTATION encoder, reimplemented from the two published wire
 # formats — `hodei-shield.attest.attestation.v1` (the ENVELOPE, fields E1..E7;
 # app/src/lib/attest/posture.ts) wrapping `hodei-shield.attest.posture.v1` (the
-# frozen posture, fields F1..F8; app/src/lib/attest/canonical.ts). Both are in
-# §4.4 of the verification doc. Independent of HodeiShield code on purpose: if
+# frozen posture, fields F1..F8; app/src/lib/attest/canonical.ts), and their v2
+# pair (the same, plus the control counts F9..F11). All are in §4.4 of the
+# verification doc. Independent of HodeiShield code on purpose: if
 # this reproduces the bytes the platform signed, the format is genuinely
 # specified rather than defined-by-implementation.
 #
@@ -1344,10 +1348,15 @@ list_field() {
 #            "posture"  -> F1..F8 bytes of the nested posture (E7's contents)
 CANON_PY='
 import json, struct, sys
-ENVELOPE_DOMAIN = b"hodei-shield.attest.attestation.v1"
-POSTURE_DOMAIN  = b"hodei-shield.attest.posture.v1"
+# Each envelope version nests exactly one posture version; any other pairing,
+# and any version not listed here, is refused before a signature is looked at.
+# The domain separator of a version is "hodei-shield." followed by its name.
+PAIRS = {"attest.attestation.v1": "attest.posture.v1",
+         "attest.attestation.v2": "attest.posture.v2"}
 MAX_FIELD_BYTES = 4096          # R6 / envelope MAX_FIELD_BYTES
 MAX_FRAMEWORKS  = 64
+MAX_PUBLISHED_CONTROLS = 4096   # v2: bound of each control count
+COUNTS = ("controlsPublished", "controlsMeasured", "controlsDeclared")   # v2: F9, F10, F11
 def u64be(n): return struct.pack(">Q", n)
 def bs(b):    return u64be(len(b)) + b
 def st(s, label="field"):
@@ -1357,28 +1366,41 @@ def st(s, label="field"):
     return bs(b)
 def opt(s, label="field"): return b"\x00" if s is None else b"\x01" + st(s, label)
 def u64(n):   return bs(u64be(n))
+def count(p, k):
+    # a JSON integer: json.load gives a float for a fraction or an exponent
+    if k not in p: raise SystemExit("canonical: posture.%s is required in attest.posture.v2" % k)
+    v = p[k]
+    if not isinstance(v, int) or isinstance(v, bool): raise SystemExit("canonical: posture.%s must be an integer" % k)
+    if v < 0 or v > MAX_PUBLISHED_CONTROLS:
+        raise SystemExit("canonical: posture.%s is outside 0..%d" % (k, MAX_PUBLISHED_CONTROLS))
+    return u64(v)
 
-def posture_bytes(p):
+def posture_bytes(p, expect=None):
     if not isinstance(p, dict): raise SystemExit("canonical: posture must be an object")
-    if p.get("version") != "attest.posture.v1": raise SystemExit("canonical: unsupported posture version")
+    version = p.get("version")
+    if version not in PAIRS.values(): raise SystemExit("canonical: unsupported posture version")
+    if expect is not None and version != expect:
+        raise SystemExit("canonical: this docVersion must nest posture version %s" % expect)
     if p.get("visibility") not in ("public", "gated"): raise SystemExit("canonical: bad visibility")
     fw = sorted(p["frameworks"], key=lambda f: f["code"].encode("utf-8"))   # R2: UTF-8 byte order
     if len(fw) > MAX_FRAMEWORKS: raise SystemExit("canonical: too many frameworks")   # R6
     codes = [f["code"] for f in fw]
     if len(set(codes)) != len(codes): raise SystemExit("canonical: duplicate framework code")  # R3
-    out = [POSTURE_DOMAIN, st(p["version"], "version"), st(p["slug"], "slug"),
+    out = [b"hodei-shield." + version.encode("ascii"), st(p["version"], "version"), st(p["slug"], "slug"),
            st(p["orgName"], "orgName"), st(p["visibility"], "visibility"),
            st(p["generatedAt"], "generatedAt"), opt(p.get("expiresAt"), "expiresAt"),
            opt(p.get("lastCheckedAt"), "lastCheckedAt"), u64(len(fw))]
     for f in fw: out += [st(f["code"], "code"), st(f["label"], "label"), st(f["band"], "band")]
+    if version == "attest.posture.v2": out += [count(p, k) for k in COUNTS]   # F9..F11
     return b"".join(out)
 
 def envelope_bytes(c):
     if not isinstance(c, dict): raise SystemExit("canonical: claims must be an object")
-    if c.get("docVersion") != "attest.attestation.v1":
-        raise SystemExit("canonical: claims.docVersion must be attest.attestation.v1")
-    nested = posture_bytes(c.get("posture"))    # E7 first: refuse a bad posture before anything else
-    return b"".join([ENVELOPE_DOMAIN,
+    doc = c.get("docVersion")
+    if doc not in PAIRS:
+        raise SystemExit("canonical: claims.docVersion must be one of " + ", ".join(sorted(PAIRS)))
+    nested = posture_bytes(c.get("posture"), PAIRS[doc])   # E7 first: refuse a bad posture before anything else
+    return b"".join([b"hodei-shield." + doc.encode("ascii"),
                      st(c["docVersion"], "docVersion"), st(c["iss"], "iss"), st(c["kid"], "kid"),
                      opt(c.get("jti"), "jti"), opt(c.get("nonce"), "nonce"),
                      opt(c.get("overallBand"), "overallBand"),
@@ -1425,17 +1447,26 @@ def u64():
     v = raw()
     if len(v) != 8: raise SystemExit("decode: bad u64")
     return struct.unpack(">Q", v)[0]
-lit(b"hodei-shield.attest.attestation.v1")
+# the envelope domain names the one posture domain it may nest
+PAIRS = {b"hodei-shield.attest.attestation.v1": b"hodei-shield.attest.posture.v1",
+         b"hodei-shield.attest.attestation.v2": b"hodei-shield.attest.posture.v2"}
+env = next((d for d in PAIRS if b[:len(d)] == d), None)
+if env is None: raise SystemExit("decode: wrong domain separator")
+lit(env)
 c = {"docVersion": st(), "iss": st(), "kid": st(), "jti": opt(), "nonce": opt(), "overallBand": opt()}
 nested = raw()
 if pos != len(b): raise SystemExit("decode: trailing bytes after the envelope")
 b, pos = nested, 0
-lit(b"hodei-shield.attest.posture.v1")
+lit(PAIRS[env])
 p = {"version": st(), "slug": st(), "orgName": st(), "visibility": st(), "generatedAt": st(),
      "expiresAt": opt(), "lastCheckedAt": opt()}
 n = u64()
 if n > 64: raise SystemExit("decode: too many frameworks")
 p["frameworks"] = [{"code": st(), "label": st(), "band": st()} for _ in range(n)]
+if PAIRS[env].endswith(b".v2"):
+    for k in ("controlsPublished", "controlsMeasured", "controlsDeclared"):   # F9..F11
+        p[k] = u64()
+        if p[k] > 4096: raise SystemExit("decode: control count out of range")
 if pos != len(b): raise SystemExit("decode: trailing bytes after the posture")
 c["posture"] = p
 json.dump(c, sys.stdout, indent=2)
@@ -1904,8 +1935,8 @@ def claims_of(d):
     return d
 if mode == "shape":
     if not isinstance(doc, dict): print("unknown")
-    elif doc.get("docVersion") == "attest.attestation.v1" or "claims" in doc or "attestation" in doc: print("claims")
-    elif doc.get("version") == "attest.posture.v1": print("posture")
+    elif doc.get("docVersion") in ("attest.attestation.v1", "attest.attestation.v2") or "claims" in doc or "attestation" in doc: print("claims")
+    elif doc.get("version") in ("attest.posture.v1", "attest.posture.v2"): print("posture")
     else: print("unknown")
 elif mode == "split":
     d = claims_of(doc)
@@ -1939,6 +1970,9 @@ elif mode == "unsigned":
     SIGNED_CLAIMS    = {"docVersion", "iss", "kid", "jti", "nonce", "overallBand", "posture"}
     SIGNED_POSTURE   = {"version", "slug", "orgName", "visibility", "generatedAt",
                         "expiresAt", "lastCheckedAt", "frameworks"}
+    # v2 signs three control counts (F9..F11); in a v1 document they are unsigned
+    if doc.get("docVersion") == "attest.attestation.v2":
+        SIGNED_POSTURE |= {"controlsPublished", "controlsMeasured", "controlsDeclared"}
     SIGNED_FRAMEWORK = {"code", "label", "band"}
     extra = ["claims." + k for k in doc if k not in SIGNED_CLAIMS]
     p = doc.get("posture")
@@ -1964,6 +1998,11 @@ elif mode == "summary":
     fw = p.get("frameworks") or []
     lines.append("        frameworks:  " + ("none attested" if not fw else "%d attested" % len(fw)))
     for f in fw: lines.append("          %s (%s): %s" % (clean(f.get("label")), clean(f.get("code")), clean(f.get("band"))))
+    if doc.get("docVersion") == "attest.attestation.v2":
+        # A count, not a result: "read" includes a reading that found the control failing.
+        lines += ["        controls published: " + show(p.get("controlsPublished")),
+                  "          read by an automated check recently (a failing reading counts): " + show(p.get("controlsMeasured")),
+                  "          described by the organisation, not read by a check: " + show(p.get("controlsDeclared"))]
     # Written as UTF-8 bytes whatever the terminal encoding: a label such as
     # "ens—alto" must not turn a verified document into an error.
     sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8", "backslashreplace"))
@@ -2331,7 +2370,7 @@ if [ -n "$POSTURE_FILE" ] && [ -z "$CLAIMS_FILE" ]; then
     posture)
       die posture_bare_refused "--posture was given a bare posture object, and the signature does not cover those bytes.
 
-       The signature is over the ATTESTATION ENVELOPE (hodei-shield.attest.attestation.v1),
+       The signature is over the ATTESTATION ENVELOPE (hodei-shield.attest.attestation.v1 or .v2),
        which nests the posture as field E7 alongside iss, kid, jti, nonce and overallBand.
        You cannot verify from a bare posture: jti alone is a random UUID nobody
        can reconstruct.
@@ -2387,6 +2426,8 @@ done
 # about to verify — never a second file the caller supplied, which could differ
 # from the one inside the signature.
 POSTURE_FILE=''
+# Version 2 control counts (section 7); set here so the environment cannot.
+CONTROL_COUNTS=''; CTL_PUB=''; CTL_MEAS=''; CTL_DECL=''
 if [ -n "$CLAIMS_FILE" ]; then
   python3 -I -X utf8 -c "$DOCX_PY" "$CLAIMS_FILE" posture "$WORKDIR/posture.json" \
     || die claims_posture_missing "claims JSON has no usable \`posture\` object: $(esc "$CLAIMS_NAME")"
@@ -2675,8 +2716,8 @@ openssl pkey -pubin -inform DER -in "$WORKDIR/pub.der" -out "$WORKDIR/pub.pem" 2
 ok public_key_loaded "loaded as an ML-DSA-65 public key"
 
 # --- 4. Payload — the signing envelope ---------------------------------------
-# The payload is `hodei-shield.attest.attestation.v1` (E1..E7), NOT the bare
-# posture. The posture is E7, nested verbatim. Re-deriving only the posture is
+# The payload is `hodei-shield.attest.attestation.v1` or `.v2` (E1..E7), NOT
+# the bare posture. The posture is E7, nested verbatim. Re-deriving only the posture is
 # how this script used to report genuine documents as forged.
 printf '\n%s[4] Payload — attestation envelope (E1..E7)%s\n' "$BOLD" "$RESET"
 CLAIMS_KID=''
@@ -2690,7 +2731,8 @@ if [ -n "$CLAIMS_FILE" ]; then
   CANON_LEN="$(wc -c < "$WORKDIR/canon.bin" | tr -d ' ')"
   NESTED_LEN="$(wc -c < "$WORKDIR/canon-posture.bin" | tr -d ' ')"
   ok canonical_rederived "re-derived ${CANON_LEN} canonical envelope bytes from the claims JSON you can read"
-  printf '        of which E7 nests %s bytes of hodei-shield.attest.posture.v1 (the posture itself)\n' "$NESTED_LEN"
+  # the posture's domain separator: 30 ASCII bytes the encoder chose from a fixed list
+  printf '        of which E7 nests %s bytes of %s (the posture itself)\n' "$NESTED_LEN" "$(head -c 30 "$WORKDIR/canon-posture.bin")"
   printf '        sha-256: %s\n' "$(openssl dgst -sha256 -hex "$WORKDIR/canon.bin" | awk '{print $NF}')"
   printf '        (compare with attestation.digest as the endpoint published it — a content id,\n'
   printf '         never an authentication check: the signature below is the check)\n'
@@ -2729,7 +2771,7 @@ if [ -n "$CLAIMS_FILE" ]; then
   fi
 elif [ -n "$ATTACHED_UNDECODABLE" ]; then
   bad payload_not_envelope "malformed_document — the attached payload is not a hodei-shield.attest.attestation.v1
-          envelope ($(esc "${ATTACHED_UNDECODABLE}")). There are no claims to check, so nothing here verifies."
+          or .v2 envelope ($(esc "${ATTACHED_UNDECODABLE}")). There are no claims to check, so nothing here verifies."
   PAYLOAD_B64="$P"
 else
   ok payload_embedded "using the payload embedded in the attached JWS"
@@ -2911,8 +2953,8 @@ if [ -n "$CLAIMS_FILE" ]; then
   fi
   CLAIMS_SHOWN=1
 
-  if [ "$CLAIMS_DOCVERSION" = 'attest.attestation.v1' ]; then
-    ok doc_version_valid "docVersion (E1) is attest.attestation.v1 — and it is inside the signature, so it cannot be rewritten on the wire"
+  if [ "$CLAIMS_DOCVERSION" = 'attest.attestation.v1' ] || [ "$CLAIMS_DOCVERSION" = 'attest.attestation.v2' ]; then
+    ok doc_version_valid "docVersion (E1) is $CLAIMS_DOCVERSION — and it is inside the signature, so it cannot be rewritten on the wire"
   else
     bad unsupported_version "unsupported_version — docVersion is '$(esc "${CLAIMS_DOCVERSION:-$MISSING_LABEL}")'"
   fi
@@ -3007,9 +3049,40 @@ PY
           own coverage list"
   fi
 
+  # Version 2 signs three control counts. They are counts, not results: a
+  # control "measured" was read by an automated check recently, whatever the
+  # reading found; "declared" was described by the organisation without such a
+  # reading. Every published control is one or the other, so the two must add
+  # up to the published count (the encoder in section 4 already bounded each).
+  CONTROLS_ZERO=1
+  if [ "$CLAIMS_DOCVERSION" = 'attest.attestation.v2' ]; then
+    CONTROL_COUNTS="$(python3 -I -X utf8 - "$POSTURE_FILE" <<'PY' 2>/dev/null || true
+import json, sys
+p = json.load(open(sys.argv[1], encoding="utf-8"))
+v = [p.get(k) for k in ("controlsPublished", "controlsMeasured", "controlsDeclared")]
+if all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 4096 for x in v):
+    sys.stdout.write("%d %d %d" % tuple(v))
+PY
+)"
+    read -r CTL_PUB CTL_MEAS CTL_DECL <<EOF_COUNTS || true
+$CONTROL_COUNTS
+EOF_COUNTS
+    case "${CTL_PUB:-x}${CTL_MEAS:-x}${CTL_DECL:-x}" in
+      *[!0-9]*) CTL_PUB=''; CTL_MEAS=''; CTL_DECL='' ;;
+    esac
+    if [ -n "${CTL_PUB:-}" ] && [ $((CTL_MEAS + CTL_DECL)) -eq "$CTL_PUB" ]; then
+      ok control_counts_valid "control counts add up: $CTL_MEAS measured + $CTL_DECL declared = $CTL_PUB published"
+    else
+      bad control_counts_mismatch "control_counts_mismatch — the measured and declared control counts do not add up
+          to the published count (published ${CTL_PUB:-?}, measured ${CTL_MEAS:-?}, declared ${CTL_DECL:-?})."
+    fi
+    [ "${CTL_PUB:-x}${CTL_MEAS:-x}${CTL_DECL:-x}" = '000' ] || CONTROLS_ZERO=0
+  fi
+
   # The gated-redaction contract, enforced at the RELYING PARTY: a `gated`
-  # posture that still carries coverage, a heartbeat or an overall band is a
-  # leak, and a signature must not make a leak look authoritative.
+  # posture that still carries coverage, a heartbeat, an overall band or (v2)
+  # a non-zero control count is a leak, and a signature must not make a leak
+  # look authoritative.
   claims_field VISIBILITY "$POSTURE_FILE" visibility
   if [ "$VISIBILITY" = 'gated' ]; then
     FW_COUNT="$(python3 -I -X utf8 - "$POSTURE_FILE" <<'PY'
@@ -3018,11 +3091,11 @@ sys.stdout.write(str(len(json.load(open(sys.argv[1], encoding="utf-8")).get("fra
 PY
 )"
     CHECKED_PRESENT="$(python3 -I -X utf8 -c "$DOCX_PY" "$POSTURE_FILE" has lastCheckedAt)"
-    if [ "$FW_COUNT" -eq 0 ] && [ "$CHECKED_PRESENT" = '0' ] && [ "$CLAIMS_BAND_PRESENT" = '0' ]; then
-      ok redaction_valid "gated posture is redacted as it must be: no coverage, no heartbeat, no overall band"
+    if [ "$FW_COUNT" -eq 0 ] && [ "$CHECKED_PRESENT" = '0' ] && [ "$CLAIMS_BAND_PRESENT" = '0' ] && [ "$CONTROLS_ZERO" = '1' ]; then
+      ok redaction_valid "gated posture is redacted as it must be: no coverage, no heartbeat, no overall band, no control counts"
     else
       bad redaction_violation "redaction_violation — a 'gated' posture is carrying coverage,
-          a heartbeat or an overall band. Reject it: a signature must not make a leak authoritative."
+          a heartbeat, an overall band or a control count. Reject it: a signature must not make a leak authoritative."
     fi
   fi
 else
@@ -3634,7 +3707,7 @@ if [ -n "$JWS_FILE" ]; then
       # A display failure must never change the verdict.
       python3 -I -X utf8 -c "$DOCX_PY" "$CLAIMS_FILE" summary || printf '        (the summary could not be rendered)\n'
       if [ "$SHOW_RAW" -eq 1 ]; then
-        printf '\n        posture (E7, the frozen v1 bytes):\n'
+        printf '\n        posture (E7, the frozen %s bytes):\n' "$(esc "${CLAIMS_DOCVERSION#attest.attestation.}")"
         jsonq pretty "$POSTURE_FILE" | sed 's/^/        /' || printf '        (the posture could not be rendered)\n'
       fi
     fi

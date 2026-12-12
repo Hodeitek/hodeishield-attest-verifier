@@ -22,7 +22,7 @@ code, are codes from this file (see
   `both` (a check on the document that also runs when a status list is
   checked with it, or a usage or environment problem).
 - **Vectors**: the cases of `tests/vectors/v1/vectors.json` whose `expect.code`
-  is this code. A code with no vector is covered by `tests/run.sh` or by no
+  is this code (and, where marked `v2:`, of `tests/vectors/v2/vectors.json`). A code with no vector is covered by `tests/run.sh` or by no
   published case yet.
 - **base64url.** Every `..._not_base64url` code means the text is not base64url exactly
   (RFC 4648 section 5, without padding): the alphabet `A-Z a-z 0-9 - _` only, no padding, a length that is not 1 modulo 4, and no bits left over in the last character. The text is never
@@ -104,11 +104,11 @@ cannot emit.
 | `header_members_valid` | The header is exactly `alg`, `kid`, `typ`. | pass | 0 | both |  |
 | `header_not_allowed` | The header carries `crit` or a member beyond `alg`, `kid`, `typ`. | fail | 1 | both | 3: `header-extra-member`, `header-crit`, `dup-header-member` |
 | `payload_not_base64url` | The attached payload is not base64url (the same rules). | fail | 2 | both |  |
-| `payload_not_envelope` | The attached payload does not decode to an attestation envelope. | fail | 1 | both | 1: `attached-garbage-payload` |
+| `payload_not_envelope` | The attached payload does not decode to an attestation envelope: neither a v1 envelope over a v1 posture nor a v2 envelope over a v2 posture, or a v2 control count above 4096. | fail | 1 | both | 1: `attached-garbage-payload`; v2: `v2-over-max-attached`, `mixed-attached` |
 | `payload_embedded` | The payload embedded in the JWS is used. | pass | 0 | both |  |
 | `payload_matches_claims` | The embedded payload equals the bytes re-derived from the claims. | pass | 0 | both |  |
 | `payload_claims_mismatch` | The embedded payload differs from the claims JSON supplied. | fail | 1 | both |  |
-| `canonicalise_failed` | The claims JSON cannot be canonicalised. | fail | 2 | both |  |
+| `canonicalise_failed` | The claims JSON cannot be canonicalised. This is also where an unknown `docVersion` or posture `version`, a v1 envelope over a v2 posture (or the reverse), and a v2 control count that is missing, not an integer or above 4096 stop: the encoder refuses them before any signature work. | fail | 2 | both | v2: `unknown-version`, `mixed-envelope-v2-posture-v1`, `v2-over-max-controls`, ... |
 | `canonicalise_posture_failed` | The nested posture cannot be canonicalised. | fail | 2 | both |  |
 | `canonical_rederived` | The canonical envelope bytes were re-derived from the claims. | pass | 0 | both |  |
 | `opaque_bytes` | Warning: no claims JSON, so opaque bytes are verified. | warn | 0 | both |  |
@@ -207,8 +207,8 @@ signed would otherwise be accepted. A reader who runs an OLD verifier can still 
 
 | Code | Meaning | Result | Exit | Mode | Vectors |
 |---|---|---|---|---|---|
-| `doc_version_valid` | `docVersion` is `attest.attestation.v1`. | pass | 0 | both |  |
-| `unsupported_version` | `docVersion` is anything else. | fail | 1 | both |  |
+| `doc_version_valid` | `docVersion` is `attest.attestation.v1` or `attest.attestation.v2`. | pass | 0 | both |  |
+| `unsupported_version` | `docVersion` is anything else. Defence in depth only: the canonical encoder refuses an unknown version first, so in practice such a document ends as `canonicalise_failed` (exit 2), not here. | fail | 1 | both |  |
 | `duplicate_key` | The document repeats a member. | fail | 1 | both | 7: `dup-posture-members`, `dup-claims-in-attestation`, `dup-claims-top-level`, ... |
 | `members_signed` | Every member is covered by the signature. | pass | 0 | both |  |
 | `unsigned_member` | The document carries a member the signature does not cover. | fail | 1 | both | 5: `decoy-slug-unsigned-member`, `decoy-timestamps-expired`, `unsigned-member-top-level`, ... |
@@ -223,8 +223,10 @@ signed would otherwise be accepted. A reader who runs an OLD verifier can still 
 | `nonce_unchecked` | Warning: the document has a nonce and `--expect-nonce` was not given. | warn | 0 | both |  |
 | `overall_band_valid` | `overallBand` equals the weakest attested band. | pass | 0 | both |  |
 | `overall_band_mismatch` | `overallBand` is not the weakest attested band. | fail | 1 | both | 1: `overall-band-overclaim` |
+| `control_counts_valid` | v2 only: `controlsMeasured` plus `controlsDeclared` equals `controlsPublished`. | pass | 0 | both |  |
+| `control_counts_mismatch` | v2 only: `controlsMeasured` plus `controlsDeclared` is not `controlsPublished`. The counts are signed, so the document was issued this way. | fail | 1 | both | v2: `v2-counts-mismatch`, `v2-counts-exceed` |
 | `redaction_valid` | A gated posture is redacted as required. | pass | 0 | both |  |
-| `redaction_violation` | A gated posture carries coverage, heartbeat or overall band. | fail | 1 | both | 1: `gated-redaction-leak` |
+| `redaction_violation` | A gated posture carries coverage, heartbeat, overall band or (v2) a non-zero control count. | fail | 1 | both | 1: `gated-redaction-leak`; v2: `v2-gated-counts-leak` |
 | `verified` | The verdict: every check held. | pass | 0 | attestation | 12: `valid-detached`, `valid-jws-claims`, `nonce-match`, ... |
 
 ## Status list (a failure leaves the status unknown)
